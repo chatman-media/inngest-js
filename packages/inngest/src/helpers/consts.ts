@@ -205,6 +205,9 @@ export const forwardedHeaders = [headerKeys.TraceParent, headerKeys.TraceState];
 export const defaultInngestApiBaseUrl = "https://api.inngest.com/";
 export const defaultInngestEventBaseUrl = "https://inn.gs/";
 export const defaultDevServerHost = "http://localhost:8288/";
+export const maxEventSessions = 5;
+export const maxEventSessionNameLength = 128;
+export const maxEventSessionIDLength = 512;
 
 /**
  * Events that Inngest may send internally that can be used to trigger

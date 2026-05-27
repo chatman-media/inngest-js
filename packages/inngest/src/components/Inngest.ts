@@ -6,6 +6,9 @@ import {
   dummyEventKey,
   envKeys,
   headerKeys,
+  maxEventSessionIDLength,
+  maxEventSessionNameLength,
+  maxEventSessions,
 } from "../helpers/consts.ts";
 import { createEntropy } from "../helpers/crypto.ts";
 import {
@@ -42,6 +45,7 @@ import {
   type BaseContext,
   type ClientOptions,
   type EventPayload,
+  type EventSessions,
   type FailureEventArgs,
   type Handler,
   type InvokeTargetFunctionDefinition,
@@ -87,6 +91,62 @@ type ChannelTopicsInput<InputChannel extends Realtime.ChannelInput> = [
  * Capturing the global type of fetch so that we can reliably access it below.
  */
 type FetchT = typeof fetch;
+
+const normalizeEventSessions = (
+  sessions: EventSessions | null | undefined,
+): Record<string, string> | undefined => {
+  if (sessions === undefined || sessions === null) {
+    return undefined;
+  }
+  if (typeof sessions !== "object" || Array.isArray(sessions)) {
+    throw new Error("Event sessions must be an object");
+  }
+
+  const entries = Object.entries(sessions);
+  if (entries.length > maxEventSessions) {
+    throw new Error(
+      `Event sessions can include at most ${maxEventSessions} entries`,
+    );
+  }
+
+  const normalized: Record<string, string> = {};
+  for (const [name, value] of entries) {
+    if (!name) {
+      throw new Error("Event session names cannot be empty");
+    }
+    if (name.length > maxEventSessionNameLength) {
+      throw new Error(
+        `Event session name "${name}" exceeds ${maxEventSessionNameLength} characters`,
+      );
+    }
+    if (
+      typeof value !== "string" &&
+      typeof value !== "number" &&
+      typeof value !== "boolean"
+    ) {
+      throw new Error(
+        `Event session "${name}" must be a string, number, or boolean`,
+      );
+    }
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error(`Event session "${name}" must be a finite number`);
+    }
+
+    const id = String(value);
+    if (!id) {
+      throw new Error(`Event session "${name}" cannot have an empty ID`);
+    }
+    if (id.length > maxEventSessionIDLength) {
+      throw new Error(
+        `Event session "${name}" exceeds ${maxEventSessionIDLength} characters`,
+      );
+    }
+
+    normalized[name] = id;
+  }
+
+  return normalized;
+};
 
 /**
  * A client used to interact with the Inngest API by sending or reacting to
@@ -906,12 +966,15 @@ export class Inngest<const TClientOpts extends ClientOptions = ClientOptions>
     // filled by the event server so is safe, and adding here fixes Next.js
     // server action cache issues.
     payloads = payloads.map((p) => {
+      const sessions = normalizeEventSessions(p.sessions);
+
       return {
         ...p,
         // Always generate an idempotency ID for an event for retries
         id: p.id,
         ts: p.ts || nowMillis,
         data: p.data || {},
+        ...(sessions ? { sessions } : {}),
       };
     });
 
